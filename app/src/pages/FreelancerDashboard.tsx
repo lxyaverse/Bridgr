@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DashboardShell from '@/components/DashboardShell'
+import FreelancerProfileForm from '@/components/forms/FreelancerProfileForm'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { formatCurrency } from '@/lib/forms'
@@ -282,10 +283,12 @@ export default function FreelancerDashboard() {
 
     if (!fp) {
       setNoProfile(true)
+      setProfile(null)
       setPageLoading(false)
       return
     }
 
+    setNoProfile(false)
     setProfile(fp as FreelancerProfile)
 
     // 2. Load matches where this freelancer appears.
@@ -342,6 +345,31 @@ export default function FreelancerDashboard() {
 
   useEffect(() => { load() }, [load])
 
+  // Realtime: refresh when this freelancer is matched to a new brief.
+  useEffect(() => {
+    if (!profile?.id) return
+
+    const channel = supabase
+      .channel(`freelancer-matches-${profile.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'matches',
+          filter: `freelancer_id=eq.${profile.id}`,
+        },
+        () => {
+          load()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [profile?.id, load])
+
   const handleToggleAvailability = async () => {
     if (!session?.user || !profile) return
     setToggling(true)
@@ -370,18 +398,14 @@ export default function FreelancerDashboard() {
   if (noProfile) {
     return (
       <DashboardShell title="My Dashboard">
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 py-24 text-center">
-          <p className="font-display text-xl text-[#F0EEE8]">No freelancer profile yet</p>
-          <p className="mt-2 max-w-sm text-sm text-[#55534F]">
-            Create your profile from the For Freelancers section on the landing page.
-            Your profile is what the matching engine uses to score you against client briefs.
-          </p>
-          <a
-            href="/#for-freelancers"
-            className="mt-6 inline-flex items-center rounded-lg bg-[#E8A045] px-5 py-2.5 text-sm font-semibold text-[#0C0D11] transition hover:brightness-110"
-          >
-            Create profile →
-          </a>
+        <div className="mx-auto max-w-2xl space-y-6">
+          <div className="text-center">
+            <p className="font-display text-xl text-[#F0EEE8]">Create your freelancer profile</p>
+            <p className="mt-2 text-sm text-[#55534F]">
+              Your profile powers matching against client briefs. Add skills, rates, and verification below.
+            </p>
+          </div>
+          <FreelancerProfileForm onSaved={load} />
         </div>
       </DashboardShell>
     )

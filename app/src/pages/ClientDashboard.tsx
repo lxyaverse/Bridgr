@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DashboardShell from '@/components/DashboardShell'
+import ProjectBriefForm from '@/components/forms/ProjectBriefForm'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { formatCurrency } from '@/lib/forms'
@@ -339,43 +340,75 @@ export default function ClientDashboard() {
   )
 
   // Initial load: fetch all briefs + their existing matches in parallel.
+  const loadBriefs = useCallback(async () => {
+    if (!session?.user) return
+
+    setPageLoading(true)
+
+    const { data: briefs } = await supabase
+      .from('project_briefs')
+      .select('id, title, description, required_skills, budget_min, budget_max, timeline, status, created_at')
+      .eq('user_id', session.user.id)
+      .order('created_at', { ascending: false })
+
+    const briefList = (briefs ?? []) as Brief[]
+
+    setItems(briefList.map((b) => ({ brief: b, matches: [], loading: true, error: null })))
+    setPageLoading(false)
+
+    await Promise.all(
+      briefList.map(async (b) => {
+        const matches = await fetchMatches(b.id)
+        setItems((prev) =>
+          prev.map((item) =>
+            item.brief.id === b.id ? { ...item, matches, loading: false } : item
+          )
+        )
+      })
+    )
+  }, [session, fetchMatches])
+
   useEffect(() => {
     if (!session?.user) return
 
     let mounted = true
-    setPageLoading(true)
 
     const load = async () => {
-      const { data: briefs } = await supabase
-        .from('project_briefs')
-        .select('id, title, description, required_skills, budget_min, budget_max, timeline, status, created_at')
-        .eq('user_id', session.user.id)
-        .order('created_at', { ascending: false })
-
+      await loadBriefs()
       if (!mounted) return
-
-      const briefList = (briefs ?? []) as Brief[]
-
-      // Seed state immediately so the page is responsive.
-      setItems(briefList.map((b) => ({ brief: b, matches: [], loading: true, error: null })))
-      setPageLoading(false)
-
-      // Load matches for all briefs in parallel.
-      await Promise.all(
-        briefList.map(async (b) => {
-          const matches = await fetchMatches(b.id)
-          if (!mounted) return
-          setItems((prev) =>
-            prev.map((item) =>
-              item.brief.id === b.id ? { ...item, matches, loading: false } : item
-            )
-          )
-        })
-      )
     }
 
     load()
     return () => { mounted = false }
+  }, [session, loadBriefs])
+
+  // Realtime: refresh match lists when new rows are inserted/updated (RLS-scoped).
+  useEffect(() => {
+    if (!session?.user) return
+
+    const channel = supabase
+      .channel(`client-matches-${session.user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'matches' },
+        async (payload) => {
+          const briefId = (payload.new as { brief_id?: string } | null)?.brief_id
+            ?? (payload.old as { brief_id?: string } | null)?.brief_id
+          if (!briefId) return
+
+          const matches = await fetchMatches(briefId)
+          setItems((prev) =>
+            prev.map((item) =>
+              item.brief.id === briefId ? { ...item, matches, loading: false } : item
+            )
+          )
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
   }, [session, fetchMatches])
 
   // Load contracts the client has created.
@@ -413,24 +446,28 @@ export default function ClientDashboard() {
           <span className="text-sm text-[#55534F]">Loading your briefs…</span>
         </div>
       ) : items.length === 0 ? (
-        /* Empty state */
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 py-24 text-center">
-          <p className="font-display text-xl text-[#F0EEE8]">No project briefs yet</p>
-          <p className="mt-2 text-sm text-[#55534F]">
-            Post your first brief from the landing page to start finding matches.
-          </p>
-          <a
-            href="/#for-clients"
-            className="mt-6 inline-flex items-center rounded-lg bg-[#E8A045] px-5 py-2.5 text-sm font-semibold text-[#0C0D11] transition hover:brightness-110"
-          >
-            Post a brief →
-          </a>
+        <div className="space-y-8">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 py-16 text-center">
+            <p className="font-display text-xl text-[#F0EEE8]">No project briefs yet</p>
+            <p className="mt-2 max-w-md text-sm text-[#55534F]">
+              Post your first brief below to start finding matched freelancers.
+            </p>
+          </div>
+          <ProjectBriefForm onBriefCreated={loadBriefs} />
         </div>
       ) : (
-        <div className="space-y-5">
-          {items.map((item) => (
-            <BriefCard key={item.brief.id} item={item} onRunMatching={runMatching} />
-          ))}
+        <div className="space-y-8">
+          <div className="space-y-5">
+            {items.map((item) => (
+              <BriefCard key={item.brief.id} item={item} onRunMatching={runMatching} />
+            ))}
+          </div>
+          <section>
+            <p className="mb-4 font-mono text-xs uppercase tracking-[0.15em] text-[#55534F]">
+              Post another brief
+            </p>
+            <ProjectBriefForm onBriefCreated={loadBriefs} />
+          </section>
         </div>
       )}
 

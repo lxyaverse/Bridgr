@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Lenis from 'lenis'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { useAuth } from '@/lib/auth-context'
 import FluidBackground from '@/components/FluidBackground'
 import Hero from '@/sections/Hero'
 import SocialProof from '@/sections/SocialProof'
@@ -16,6 +17,7 @@ import Footer from '@/sections/Footer'
 gsap.registerPlugin(ScrollTrigger)
 
 export default function LandingPage() {
+  const { session, loading } = useAuth()
   const [fluidActive, setFluidActive] = useState(true)
   const lenisRef = useRef<Lenis | null>(null)
 
@@ -44,6 +46,15 @@ export default function LandingPage() {
     observer.observe(galleryEl)
     return () => observer.disconnect()
   }, [])
+
+  // Authenticated users are redirected by PostLoginRedirect — avoid flashing both role forms.
+  if (loading || session) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0C0D11]">
+        <span className="text-sm text-[#55534F]">Loading…</span>
+      </div>
+    )
+  }
 
   return (
     <div style={{ position: 'relative' }}>

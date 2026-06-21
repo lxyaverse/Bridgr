@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency } from '@/lib/forms'
+import type { CodeforcesStats } from '@/lib/codeforces'
+import type { LeetCodeStats } from '@/lib/leetcode'
+import CodingStatsBadges from '@/components/CodingStatsBadges'
 
 interface GitHubStats {
   login?: string
@@ -22,6 +25,8 @@ interface PublicProfile {
   expected_rate_min: number
   expected_rate_max: number
   github_stats: GitHubStats | null
+  leetcode_stats: LeetCodeStats | null
+  codeforces_stats: CodeforcesStats | null
 }
 
 type PageState = 'loading' | 'found' | 'not-found' | 'error'
@@ -42,7 +47,7 @@ export default function FreelancerProfilePage() {
 
     supabase
       .from('freelancer_profiles')
-      .select('id, name, bio, skill_tags, portfolio_links, availability, expected_rate_min, expected_rate_max, github_stats')
+      .select('id, name, bio, skill_tags, portfolio_links, availability, expected_rate_min, expected_rate_max, github_stats, leetcode_stats, codeforces_stats')
       .eq('id', id)
       .maybeSingle()
       .then(({ data, error }) => {
@@ -236,6 +241,16 @@ export default function FreelancerProfilePage() {
                   </div>
                 </div>
               )}
+            </section>
+
+            <section className="rounded-2xl border border-white/[0.07] bg-[#11131a] p-6">
+              <h2 className="mb-4 font-mono text-xs uppercase tracking-[0.15em] text-[#E8A045]">
+                Competitive Programming
+              </h2>
+              <CodingStatsBadges
+                leetcode={profile.leetcode_stats}
+                codeforces={profile.codeforces_stats}
+              />
             </section>
           </div>
 

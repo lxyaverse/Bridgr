@@ -1,42 +1,16 @@
 /**
  * lib/aiProjectManager.ts — AI project management integration layer
  *
- * ═══════════════════════════════════════════════════════════════════════════════
- * THIS FILE IS THE ONLY PLACE LLM INTEGRATION NEEDS TO CHANGE.
- * ═══════════════════════════════════════════════════════════════════════════════
+ * Project plan generation calls the `generate-project-plan` Supabase Edge Function,
+ * which proxies to NVIDIA NIM (OpenAI-compatible chat completions).
  *
- * Currently: all functions return structured mock data. No LLM is called.
- * The mock output is deliberately plausible (derived from actual brief content)
- * rather than lorem ipsum, so the UI can be tested with realistic data.
+ * Required Supabase Edge Function secret:
+ *   NVIDIA_API_KEY — nvapi-… key from build.nvidia.com
  *
- * To wire in a real LLM (e.g. Anthropic Claude):
- *
- *   1. REQUIREMENTS GENERATION (generateProjectPlan):
- *      Replace mockGenerateProjectPlan() with a call to your backend Edge Function:
- *        POST /ai/generate-plan { briefId, briefTitle, briefDescription, requiredSkills }
- *      The Edge Function calls:
- *        Anthropic.messages.create({ model: 'claude-opus-4-5', messages: [...], ... })
- *      With a prompt that asks for a structured JSON milestone breakdown.
- *      Parse and validate the response before returning — LLM output is not guaranteed
- *      to be valid JSON. Use a Zod schema or manual validation.
- *      Return shape: SuggestedMilestone[] (unchanged).
- *
- *   2. PROGRESS SUMMARIZATION (summarizeContractProgress):
- *      The current implementation computes a deterministic summary from milestone
- *      statuses — this is actually sufficient for the core use case.
- *      To add richer natural language: call the Edge Function with milestone state
- *      and ask the LLM to generate a short paragraph. The function signature stays
- *      identical; only the internals change.
- *
- *   Required env vars (Supabase Edge Function secrets):
- *     ANTHROPIC_API_KEY — from console.anthropic.com
- *
- *   Cost note: generate-plan is called once per contract creation (user-initiated).
- *   summarizeContractProgress is called per page load — consider caching the summary
- *   in contracts.ai_project_plan to avoid repeated LLM calls.
- *
- * ═══════════════════════════════════════════════════════════════════════════════
+ * Progress summarization is deterministic (no LLM) — see summarizeContractProgress().
  */
+
+import { supabase } from '@/lib/supabase'
 
 export interface SuggestedMilestone {
   title: string
@@ -59,140 +33,102 @@ export interface ContractProgressSummary {
   needsAttention: boolean
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+export class ProjectPlanError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ProjectPlanError'
+  }
 }
 
-// Derives a plausible set of milestones from the brief's actual content.
-// This is intentionally content-aware (not random) so the UI looks realistic.
-function deriveMockMilestones(
+function validatePlanInputs(
   briefTitle: string,
-  requiredSkills: string[],
-  totalBudget: number,
-): SuggestedMilestone[] {
-  const t = briefTitle.toLowerCase()
-  const hasDesign = requiredSkills.some((s) => /design|figma|ui|ux/i.test(s))
-  const hasBackend = requiredSkills.some((s) => /node|express|postgres|supabase|api|backend|django|rails/i.test(s))
-  const hasFrontend = requiredSkills.some((s) => /react|vue|angular|next|svelte|typescript|frontend/i.test(s))
-  const hasMobile = requiredSkills.some((s) => /flutter|swift|kotlin|react native|mobile/i.test(s))
-  const hasData = requiredSkills.some((s) => /sql|postgres|mysql|mongo|data|analytics/i.test(s))
-
-  const milestones: Omit<SuggestedMilestone, 'suggestedAmount'>[] = []
-
-  // Always starts with discovery/scoping
-  milestones.push({
-    title: 'Discovery & Technical Specification',
-    description: `Review requirements, clarify scope for "${briefTitle}", and produce a written technical spec document covering architecture decisions, API contracts, and acceptance criteria.`,
-    suggestedDueDays: 7,
-  })
-
-  if (hasDesign) {
-    milestones.push({
-      title: 'UI/UX Design & Prototyping',
-      description: 'Deliver wireframes and high-fidelity mockups for key screens. Includes one revision round based on client feedback before development begins.',
-      suggestedDueDays: 14,
-    })
+  briefDescription: string,
+  budgetMax: number,
+): void {
+  if (!briefTitle.trim()) {
+    throw new ProjectPlanError('Project title is required to generate a plan.')
   }
-
-  if (hasBackend || hasData) {
-    milestones.push({
-      title: 'Backend & Database Implementation',
-      description: `Set up ${hasData ? 'database schema, ' : ''}API endpoints, authentication, and business logic. Deliverable: working API with basic test coverage and a Postman/OpenAPI collection.`,
-      suggestedDueDays: hasDesign ? 28 : 21,
-    })
+  if (!briefDescription.trim()) {
+    throw new ProjectPlanError('Project description is required to generate a plan.')
   }
-
-  if (hasFrontend || hasMobile) {
-    milestones.push({
-      title: hasMobile ? 'Mobile App Development' : 'Frontend Implementation',
-      description: `Build the ${hasMobile ? 'mobile application' : 'user interface'} against the ${hasBackend ? 'implemented API' : 'agreed API contract'}. Includes responsive layout and basic accessibility.`,
-      suggestedDueDays: hasFrontend && hasBackend ? 35 : 28,
-    })
+  if (briefDescription.trim().length < 20) {
+    throw new ProjectPlanError(
+      'Project description is too short — add more detail about scope and deliverables.',
+    )
   }
-
-  if (milestones.length < 3 && !t.includes('simple') && !t.includes('small')) {
-    milestones.push({
-      title: 'Integration & End-to-End Testing',
-      description: 'Connect all components, run integration tests, fix critical bugs, and verify all acceptance criteria from the spec document are met.',
-      suggestedDueDays: 42,
-    })
+  if (!Number.isFinite(budgetMax) || budgetMax <= 0) {
+    throw new ProjectPlanError('A positive budget is required to suggest milestone amounts.')
   }
-
-  // Final milestone: delivery
-  milestones.push({
-    title: 'Final Delivery, Deployment & Handoff',
-    description: 'Deploy to production (or staging as agreed), provide environment setup docs, credentials handoff, and a recorded walkthrough of the completed work.',
-    suggestedDueDays: milestones.length > 0 ? 49 : 14,
-  })
-
-  // Distribute budget roughly: 10% discovery, equal split for middle, 20% final
-  const n = milestones.length
-  const amounts = milestones.map((_, i) => {
-    if (i === 0) return Math.round(totalBudget * 0.1)
-    if (i === n - 1) return Math.round(totalBudget * 0.2)
-    const middleShare = 0.7 / Math.max(1, n - 2)
-    return Math.round(totalBudget * middleShare)
-  })
-
-  // Correct rounding errors by adding remainder to the second-to-last milestone.
-  const allocated = amounts.reduce((s, a) => s + a, 0)
-  if (amounts.length > 1) amounts[amounts.length - 2] += totalBudget - allocated
-
-  return milestones.map((m, i) => ({
-    ...m,
-    suggestedAmount: amounts[i],
-  }))
 }
 
-// ── Mock: generate project plan from brief ────────────────────────────────────
+async function getAccessToken(): Promise<string> {
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw new ProjectPlanError('Could not verify your session. Please sign in again.')
+  const token = data.session?.access_token
+  if (!token) throw new ProjectPlanError('You must be signed in to generate a project plan.')
+  return token
+}
+
+function mapEdgeFunctionError(data: unknown, invokeError: Error | null): never {
+  if (invokeError) {
+    if (invokeError.message.includes('Failed to fetch') || invokeError.message.includes('NetworkError')) {
+      throw new ProjectPlanError('Network error — could not reach the AI service. Check your connection and try again.')
+    }
+    throw new ProjectPlanError(invokeError.message || 'Failed to generate project plan.')
+  }
+
+  const payload = data as { error?: string } | null
+  if (payload?.error) {
+    throw new ProjectPlanError(payload.error)
+  }
+
+  throw new ProjectPlanError('Unexpected empty response from AI service.')
+}
 
 /**
- * MOCK — derives a structured milestone plan from brief content.
- *
- * In production, replaced by an Anthropic/OpenAI API call via a Supabase Edge
- * Function. The return shape (ProjectPlan) stays identical.
- *
- * @param briefTitle       - The project brief title
- * @param briefDescription - Full brief description (would be sent to LLM in prod)
- * @param requiredSkills   - Skill tags from the brief
- * @param budgetMax        - Client's maximum budget (used to size milestone amounts)
+ * Generates a structured milestone plan from brief content via NVIDIA NIM (Edge Function).
  */
-export async function mockGenerateProjectPlan(
+export async function generateProjectPlan(
   briefTitle: string,
   briefDescription: string,
   requiredSkills: string[],
   budgetMax: number,
 ): Promise<ProjectPlan> {
-  // Simulate LLM API latency (~1.2s).
-  await delay(1200)
+  validatePlanInputs(briefTitle, briefDescription, budgetMax)
+  const accessToken = await getAccessToken()
 
-  const milestones = deriveMockMilestones(briefTitle, requiredSkills, budgetMax)
-  const total = milestones.reduce((s, m) => s + m.suggestedAmount, 0)
+  const { data, error } = await supabase.functions.invoke('generate-project-plan', {
+    body: {
+      briefTitle: briefTitle.trim(),
+      briefDescription: briefDescription.trim(),
+      requiredSkills,
+      budgetMax,
+    },
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
 
-  console.debug(
-    `[aiProjectManager.ts MOCK] Generated ${milestones.length} milestones for "${briefTitle}". ` +
-    `Total: $${total}. Description length: ${briefDescription.length} chars.`
-  )
+  if (error || !data || data.error) {
+    mapEdgeFunctionError(data, error)
+  }
+
+  const plan = data as ProjectPlan
+  if (!Array.isArray(plan.milestones) || plan.milestones.length === 0) {
+    throw new ProjectPlanError('AI returned an invalid plan with no milestones.')
+  }
 
   return {
-    milestones,
-    totalSuggestedAmount: total,
-    planSummary:
-      `Based on the requirements in "${briefTitle}", this plan breaks the project into ` +
-      `${milestones.length} milestones totalling $${total.toLocaleString()}. ` +
-      `Review and adjust amounts and due dates before creating the contract.`,
+    milestones: plan.milestones,
+    totalSuggestedAmount: plan.totalSuggestedAmount,
+    planSummary: plan.planSummary,
   }
 }
 
-// ── Progress summarization (mostly deterministic, LLM-replaceable) ────────────
+/** @deprecated Use generateProjectPlan — kept for any stale imports during migration. */
+export const mockGenerateProjectPlan = generateProjectPlan
 
 /**
  * Computes a plain-language progress summary from milestone statuses.
- *
- * Currently deterministic (no LLM). The comment above explains how to add
- * richer LLM-generated summaries. The function signature stays identical.
+ * Deterministic — no LLM call.
  */
 export function summarizeContractProgress(
   milestones: Array<{ status: string; title: string; amount: number }>

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, parseListField } from '@/lib/forms'
 import { useAuth } from '@/lib/auth-context'
+import { getDashboardPath } from '@/lib/auth-routes'
 import { validateProjectBriefInput } from '@/lib/validators'
 
 interface ProjectBriefRow {
@@ -43,7 +45,7 @@ interface ResolvedMatch extends RankedMatchRow {
   githubLogin?: string
 }
 
-export default function ProjectBriefForm() {
+export default function ProjectBriefForm({ onBriefCreated }: { onBriefCreated?: () => void }) {
   const { session, openLogin, profile } = useAuth()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -126,6 +128,11 @@ export default function ProjectBriefForm() {
       return
     }
 
+    if (profile?.role === 'freelancer') {
+      setStatusMessage('Only client accounts can post project briefs.')
+      return
+    }
+
     const parsedBudgetMin = Number(budgetMin)
     const parsedBudgetMax = Number(budgetMax)
     const validationErrors = validateProjectBriefInput({
@@ -183,6 +190,7 @@ export default function ProjectBriefForm() {
           : 'No matching freelancers found yet — try adding freelancer profiles.'
 
       setStatusMessage(`Project brief saved. ${matchSummary}`)
+      onBriefCreated?.()
       setTitle('')
       setDescription('')
       setRequiredSkills('')
@@ -200,6 +208,21 @@ export default function ProjectBriefForm() {
     if (score >= 0.75) return 'text-emerald-400'
     if (score >= 0.5) return 'text-[#E8A045]'
     return 'text-rose-400'
+  }
+
+  if (session?.user && profile?.role === 'freelancer') {
+    return (
+      <div className="space-y-4 rounded-[24px] border border-white/10 bg-[#11131a] p-6 text-sm text-[#8A8780]">
+        <p className="font-medium text-[#F0EEE8]">Clients only</p>
+        <p>Project briefs can only be posted by client accounts.</p>
+        <Link
+          to={getDashboardPath('freelancer')}
+          className="inline-flex rounded-lg border border-white/15 px-4 py-2 text-sm text-[#F0EEE8]"
+        >
+          Go to freelancer dashboard
+        </Link>
+      </div>
+    )
   }
 
   return (

@@ -6,14 +6,18 @@
 |---|---|
 | DB schema + RLS | `freelancer_profiles`, `project_briefs`, `matches` tables; RLS on all four tables including public-read on freelancer profiles |
 | Auth | Signup/login via Supabase Auth; role-stamped `profiles` row on signup; auth context with session + profile state |
+| Email confirmation UX | "Check your email" screen after signup when confirm-email is ON; resend with cooldown; `/auth/callback` redirect to role dashboard; confirm-OFF flow unchanged |
 | Real forms | `FreelancerProfileForm` and `ProjectBriefForm` write to Supabase (no mocks) |
 | GitHub OAuth verification | `connectGitHub()` flow via `signInWithOAuth`; fetches commits (12 mo), repo count, top languages; stored as `github_stats jsonb` on `freelancer_profiles`; displayed on profile and in match results |
+| LeetCode / Codeforces verification | Username-based verification via `verify-coding-stats` edge function (proxies public APIs); stored as `leetcode_stats` / `codeforces_stats` jsonb; badges on profile form + public profile page; does not affect matching weights |
 | Rules-based matching | Pure `matchFreelancers()` function — Skills 62% / Budget 22% / GitHub 16%; availability hard-filter; top-5 output; 14 passing tests |
 | Edge function | `match-brief` Supabase Edge Function: JWT auth (401/403 on bad/missing/wrong-owner token), runs matching, upserts into `matches`, returns enriched results |
-| Routing | React Router v7; `/`, `/dashboard/client`, `/dashboard/freelancer`, `/profile/:id`; `ProtectedRoute` guards with role redirect |
+| Edge function CI tests | Deno HTTP integration tests in `supabase/functions/tests/match-brief.test.ts`; GitHub Actions workflow runs Vitest + local `supabase start` + Deno tests on push/PR |
+| Real-time match notifications | Supabase Realtime on `matches` table; client + freelancer dashboards live-update match lists without refresh; subscriptions cleaned up on unmount |
+| Routing | React Router v7; `/`, `/auth/callback`, `/dashboard/client`, `/dashboard/freelancer`, `/profile/:id`; `ProtectedRoute` guards with role redirect |
 | Client dashboard | Lists all briefs with collapsible match cards; re-run matching; score breakdown; Create Contract button per match; contracts list with mini progress bars and AI summary headlines |
 | Freelancer dashboard | Profile summary; availability toggle; matched briefs; contracts list with action-needed badge; payout details link |
-| Public profile page | `/profile/:id` — no auth required; GitHub verification stats; 404 state |
+| Public profile page | `/profile/:id` — no auth required; GitHub + LeetCode + Codeforces verification stats; 404 state |
 | Contracts + milestones schema | `contracts`, `milestones`, `freelancer_payout_details` tables; full RLS (party-only visibility); migration `20260621000002_contracts_milestones.sql` |
 | Milestone payments (mocked) | Full lifecycle: pending → funded → submitted → approved → paid / disputed; mock Razorpay via `lib/payments.ts`; test failure buttons for payment and payout paths |
 | Contract creation + AI plan | `/contracts/new` — AI plan generator (mocked, content-aware) suggests milestones from brief text; client edits then creates; navigates to `/contracts/:id` |
@@ -25,37 +29,7 @@
 
 ## Deferred features
 
-### 1. Email confirmation UX
-
-| | |
-|---|---|
-| **What** | "Check your email" screen shown after signup when Supabase's "Confirm email" setting is enabled. Currently the profile row may not exist yet if the user hasn't clicked the confirmation link, causing a blank dashboard. |
-| **Why deferred** | Supabase "Confirm email" is currently **off** in the project settings. The bug doesn't exist until that's turned on. |
-| **Trigger to build** | Before enabling email confirmation in production, or before inviting outside testers who won't know to check Supabase logs. |
-
----
-
-### 2. LeetCode / Codeforces verification
-
-| | |
-|---|---|
-| **What** | Additional build-in-public verification sources using the same pattern as GitHub OAuth: OAuth or API key flow → fetch stats → store structured data on `freelancer_profiles` → display on profile + feed into match score. |
-| **Why deferred** | Additive, not core. GitHub verification alone is sufficient to validate the pattern end-to-end. |
-| **Trigger to build** | Once GitHub verification is proven useful with real freelancer signups — i.e., when there's demand for additional signal beyond GitHub. |
-
----
-
-### 3. Edge function E2E tests + CI
-
-| | |
-|---|---|
-| **What** | `supabase functions test` wired into a CI pipeline (e.g. GitHub Actions) running against a shadow/test Supabase project. Would cover the five HTTP-level scenarios already documented in `tests/edge-function-auth.test.ts`: missing JWT → 401, bad JWT → 401, wrong owner → 403, correct owner + no freelancers → 200 `[]`, correct owner + matching freelancers → 200 with ranked results. |
-| **Why deferred** | Team-development infrastructure, not user-facing. A solo developer can verify manually against the deployed function. |
-| **Trigger to build** | Before adding a co-founder or collaborator who will be pushing code independently alongside the current developer. |
-
----
-
-### 4. Wire in real Razorpay (payments + payouts)
+### 1. Wire in real Razorpay (payments + payouts)
 
 | | |
 |---|---|
@@ -65,17 +39,7 @@
 
 ---
 
-### 5. Real-time match notifications
-
-| | |
-|---|---|
-| **What** | Supabase Realtime subscriptions on the `matches` table so freelancers see new matches without a manual page refresh, and clients see match results appear as the engine runs. |
-| **Why deferred** | UX polish, not core. Current flow (submit brief → results appear on same screen) is sufficient at low match volume. |
-| **Trigger to build** | Once match volume is high enough that manual refresh feels slow, or once the freelancer dashboard is the primary surface for discovering new briefs. |
-
----
-
-### 6. Wire in real LLM (AI project manager)
+### 2. Wire in real LLM (AI project manager)
 
 | | |
 |---|---|
@@ -85,10 +49,22 @@
 
 ---
 
-### 7. Dispute resolution workflow
+### 3. Dispute resolution workflow
 
 | | |
 |---|---|
 | **What** | Currently disputes are a status + note field only — resolution is manual by the platform owner. A real workflow would include: a platform admin view of all disputed milestones, a resolution action (release to freelancer, refund to client, or split), and notifications to both parties. |
 | **Why deferred** | Zero disputes until there are real contracts. Building a resolution workflow now is pure speculation. |
 | **Trigger to build** | First time a real dispute is raised that the platform owner needs to resolve programmatically. |
+
+---
+
+## Manual setup notes
+
+| Item | Action required |
+|---|---|
+| Email confirmation | In Supabase Dashboard → Authentication → URL Configuration: set Site URL and add `https://your-domain/auth/callback` to Redirect URLs |
+| Realtime | Run migration `20260621000003_coding_stats_realtime.sql` (adds `matches` to `supabase_realtime` publication). Verify Realtime is enabled for the project. |
+| Edge functions | Deploy `match-brief` and `verify-coding-stats` via `supabase functions deploy` |
+| CI edge tests | GitHub Actions uses local `supabase start` — no shadow cloud project required. Docker must be available on GitHub-hosted runners (default). |
+| LeetCode/Codeforces | Stats fetched server-side via edge function to avoid browser CORS; requires deployed `verify-coding-stats` function |

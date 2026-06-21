@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { navigationConfig } from '../config'
 import { useAuth } from '@/lib/auth-context'
+import { getDashboardPath, resolveUserRole } from '@/lib/auth-routes'
 
 export default function Navigation() {
   const [scrolled, setScrolled] = useState(false)
@@ -10,6 +11,9 @@ export default function Navigation() {
   const { session, profile, openLogin, openSignup, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+
+  const userRole = resolveUserRole(profile, session?.user.user_metadata)
+  const dashboardHref = getDashboardPath(userRole)
 
   const isLanding = location.pathname === '/'
   const isDashboard = location.pathname.startsWith('/dashboard')
@@ -39,8 +43,6 @@ export default function Navigation() {
     await signOut()
     navigate('/')
   }
-
-  const dashboardHref = profile?.role === 'client' ? '/dashboard/client' : '/dashboard/freelancer'
 
   if (!navigationConfig.brandMark && navigationConfig.links.length === 0) return null
 

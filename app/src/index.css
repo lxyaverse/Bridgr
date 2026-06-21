@@ -192,12 +192,6 @@
 }
 
 @media (max-width: 480px) {
-  .social-desktop {
-    display: none !important;
-  }
-  .social-mobile {
-    display: block !important;
-  }
   footer > div > div:first-child {
     grid-template-columns: 1fr !important;
   }

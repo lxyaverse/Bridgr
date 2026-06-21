@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth-context'
+import { getDashboardPath, resolveUserRole } from '@/lib/auth-routes'
 import type { UserRole } from '@/lib/forms'
 
 interface Props {
@@ -33,9 +34,11 @@ export default function ProtectedRoute({ children, requiredRole }: Props) {
     return <Navigate to="/" state={{ from: location }} replace />
   }
 
-  if (requiredRole && profile?.role && profile.role !== requiredRole) {
-    const redirectTo = profile.role === 'client' ? '/dashboard/client' : '/dashboard/freelancer'
-    return <Navigate to={redirectTo} replace />
+  if (requiredRole) {
+    const userRole = resolveUserRole(profile, session.user.user_metadata)
+    if (userRole !== requiredRole) {
+      return <Navigate to={getDashboardPath(userRole)} replace />
+    }
   }
 
   return <>{children}</>

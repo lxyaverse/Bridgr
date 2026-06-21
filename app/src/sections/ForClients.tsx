@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { forClientsConfig } from '../config';
 import ProjectBriefForm from '@/components/forms/ProjectBriefForm';
+import { useAuth } from '@/lib/auth-context';
+import { getDashboardPath } from '@/lib/auth-routes';
 
 export default function ForClients() {
+  const { session, profile } = useAuth();
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -110,10 +114,25 @@ export default function ForClients() {
           </ul>
         </div>
 
-        {/* Right: Live form */}
+        {/* Right: Live form (guests only — clients use their dashboard) */}
         <div className="reveal" style={{ display: 'flex', justifyContent: 'center' }}>
           <div style={{ width: '100%', maxWidth: '480px' }}>
-            <ProjectBriefForm />
+            {session && profile?.role === 'freelancer' ? (
+              <div className="rounded-[24px] border border-white/10 bg-[#11131a] p-6 text-sm text-[#8A8780]">
+                <p className="font-medium text-[#F0EEE8]">Client accounts post project briefs</p>
+                <p className="mt-2 leading-6">
+                  You're signed in as a freelancer. Browse matched briefs from your dashboard instead.
+                </p>
+                <Link
+                  to={getDashboardPath('freelancer')}
+                  className="mt-4 inline-flex rounded-lg bg-[#E8A045] px-4 py-2 text-sm font-semibold text-[#0C0D11]"
+                >
+                  Go to freelancer dashboard →
+                </Link>
+              </div>
+            ) : (
+              <ProjectBriefForm />
+            )}
           </div>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth-context'
+import { getDashboardPath, resolveUserRole } from '@/lib/auth-routes'
 
 interface Props {
   children: React.ReactNode
@@ -8,7 +9,7 @@ interface Props {
 }
 
 export default function DashboardShell({ children, title, subtitle }: Props) {
-  const { profile, signOut } = useAuth()
+  const { profile, session, signOut } = useAuth()
   const navigate = useNavigate()
 
   const handleSignOut = async () => {
@@ -16,8 +17,8 @@ export default function DashboardShell({ children, title, subtitle }: Props) {
     navigate('/')
   }
 
-  const dashboardLink =
-    profile?.role === 'client' ? '/dashboard/client' : '/dashboard/freelancer'
+  const userRole = resolveUserRole(profile, session?.user.user_metadata)
+  const dashboardLink = getDashboardPath(userRole)
 
   return (
     <div className="min-h-screen bg-[#0C0D11]">
@@ -60,7 +61,7 @@ export default function DashboardShell({ children, title, subtitle }: Props) {
       <div className="border-b border-white/[0.07] bg-[#11131a]">
         <div className="mx-auto max-w-7xl px-6 py-8">
           <p className="mb-1 font-mono text-xs uppercase tracking-[0.15em] text-[#E8A045]">
-            {profile?.role === 'client' ? 'Client Dashboard' : 'Freelancer Dashboard'}
+            {userRole === 'client' ? 'Client Dashboard' : 'Freelancer Dashboard'}
           </p>
           <h1 className="font-display text-3xl font-bold text-[#F0EEE8]">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-[#8A8780]">{subtitle}</p>}

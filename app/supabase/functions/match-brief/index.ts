@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { verifyBriefOwnership } from '../_shared/auth.ts'
 import { matchFreelancers } from '../_shared/matching.ts'
 
 const corsHeaders = {
@@ -60,8 +61,7 @@ Deno.serve(async (request) => {
     }
 
     // ── Authorization: only the brief's owner may trigger matching ─────────
-    // Also guard against accidental empty-string bypass.
-    if (!brief.user_id || !user.id || brief.user_id !== user.id) {
+    if (!verifyBriefOwnership(brief.user_id, user.id)) {
       return Response.json(
         { error: 'Forbidden: you do not own this project brief.' },
         { status: 403, headers: corsHeaders }

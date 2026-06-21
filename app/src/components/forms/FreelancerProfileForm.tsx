@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, parseListField } from '@/lib/forms'
 import { useAuth } from '@/lib/auth-context'
+import { getDashboardPath } from '@/lib/auth-routes'
 import { validateFreelancerProfileInput } from '@/lib/validators'
+import type { CodeforcesStats } from '@/lib/codeforces'
+import type { LeetCodeStats } from '@/lib/leetcode'
 
 interface FreelancerProfileRow {
   id: string
@@ -21,11 +25,13 @@ interface FreelancerProfileRow {
     hasActivity?: boolean
     verifiedAt?: string
   } | null
+  leetcode_stats: LeetCodeStats | null
+  codeforces_stats: CodeforcesStats | null
   created_at: string
 }
 
-export default function FreelancerProfileForm() {
-  const { session, openSignup, connectGitHub, pendingGitHubStats, clearPendingGitHubStats } = useAuth()
+export default function FreelancerProfileForm({ onSaved }: { onSaved?: () => void }) {
+  const { session, openSignup, connectGitHub, pendingGitHubStats, clearPendingGitHubStats, profile } = useAuth()
   const [name, setName] = useState('')
   const [skillTags, setSkillTags] = useState('')
   const [portfolioLinks, setPortfolioLinks] = useState('')
@@ -36,6 +42,12 @@ export default function FreelancerProfileForm() {
   const [statusMessage, setStatusMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isConnectingGitHub, setIsConnectingGitHub] = useState(false)
+  const [leetcodeUsername, setLeetcodeUsername] = useState('')
+  const [codeforcesUsername, setCodeforcesUsername] = useState('')
+  const [pendingLeetCodeStats, setPendingLeetCodeStats] = useState<LeetCodeStats | null>(null)
+  const [pendingCodeforcesStats, setPendingCodeforcesStats] = useState<CodeforcesStats | null>(null)
+  const [isVerifyingLeetCode, setIsVerifyingLeetCode] = useState(false)
+  const [isVerifyingCodeforces, setIsVerifyingCodeforces] = useState(false)
   const [latestProfile, setLatestProfile] = useState<FreelancerProfileRow | null>(null)
 
   useEffect(() => {
@@ -48,11 +60,16 @@ export default function FreelancerProfileForm() {
 
     supabase
       .from('freelancer_profiles')
-      .select('id, name, skill_tags, portfolio_links, availability, expected_rate_min, expected_rate_max, bio, github_stats, created_at')
+      .select('id, name, skill_tags, portfolio_links, availability, expected_rate_min, expected_rate_max, bio, github_stats, leetcode_stats, codeforces_stats, created_at')
       .eq('user_id', session.user.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (active) setLatestProfile(data as FreelancerProfileRow | null)
+        if (active) {
+          const row = data as FreelancerProfileRow | null
+          setLatestProfile(row)
+          if (row?.leetcode_stats?.username) setLeetcodeUsername(row.leetcode_stats.username)
+          if (row?.codeforces_stats?.username) setCodeforcesUsername(row.codeforces_stats.username)
+        }
       })
 
     return () => {
@@ -79,6 +96,11 @@ export default function FreelancerProfileForm() {
       return
     }
 
+    if (profile?.role === 'client') {
+      setStatusMessage('Only freelancer accounts can create a freelancer profile.')
+      return
+    }
+
     const parsedRateMin = Number(rateMin)
     const parsedRateMax = Number(rateMax)
     const validationErrors = validateFreelancerProfileInput({
@@ -101,6 +123,8 @@ export default function FreelancerProfileForm() {
       // Priority: pending stats from the just-completed GitHub OAuth flow >
       // existing saved stats from the loaded profile row.
       const githubStats = pendingGitHubStats ?? latestProfile?.github_stats ?? null
+      const leetcodeStats = pendingLeetCodeStats ?? latestProfile?.leetcode_stats ?? null
+      const codeforcesStats = pendingCodeforcesStats ?? latestProfile?.codeforces_stats ?? null
 
       const { data, error } = await supabase
         .from('freelancer_profiles')
@@ -115,10 +139,12 @@ export default function FreelancerProfileForm() {
             expected_rate_max: parsedRateMax,
             bio: bio.trim(),
             github_stats: githubStats,
+            leetcode_stats: leetcodeStats,
+            codeforces_stats: codeforcesStats,
           },
           { onConflict: 'user_id' }
         )
-        .select('id, name, skill_tags, portfolio_links, availability, expected_rate_min, expected_rate_max, bio, github_stats, created_at')
+        .select('id, name, skill_tags, portfolio_links, availability, expected_rate_min, expected_rate_max, bio, github_stats, leetcode_stats, codeforces_stats, created_at')
         .single()
 
       if (error) throw error
@@ -126,11 +152,16 @@ export default function FreelancerProfileForm() {
       const savedProfile = data as FreelancerProfileRow
       setLatestProfile(savedProfile)
       clearPendingGitHubStats()
+      setPendingLeetCodeStats(null)
+      setPendingCodeforcesStats(null)
       setStatusMessage(
         savedProfile.github_stats?.hasActivity
           ? 'Profile saved with GitHub verification.'
-          : 'Freelancer profile saved to Supabase.'
+          : savedProfile.leetcode_stats?.hasActivity || savedProfile.codeforces_stats?.hasActivity
+            ? 'Profile saved with coding platform verification.'
+            : 'Freelancer profile saved to Supabase.'
       )
+      onSaved?.()
       setName('')
       setSkillTags('')
       setPortfolioLinks('')
@@ -157,9 +188,66 @@ export default function FreelancerProfileForm() {
     }
   }
 
+  const verifyCodingProfile = async (platform: 'leetcode' | 'codeforces') => {
+    if (!session?.access_token) {
+      setStatusMessage('Please create an account first.')
+      openSignup('freelancer')
+      return
+    }
+
+    const username = platform === 'leetcode' ? leetcodeUsername.trim() : codeforcesUsername.trim()
+    if (!username) {
+      setStatusMessage(`${platform === 'leetcode' ? 'LeetCode' : 'Codeforces'} username is required.`)
+      return
+    }
+
+    const setLoading = platform === 'leetcode' ? setIsVerifyingLeetCode : setIsVerifyingCodeforces
+    setLoading(true)
+    setStatusMessage('')
+
+    try {
+      const { data, error } = await supabase.functions.invoke('verify-coding-stats', {
+        body: { platform, username },
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      })
+
+      if (error) throw error
+      if (data?.error) throw new Error(data.error)
+
+      if (platform === 'leetcode') {
+        setPendingLeetCodeStats(data.stats as LeetCodeStats)
+        setStatusMessage(`LeetCode verified for ${username}. Save your profile to persist.`)
+      } else {
+        setPendingCodeforcesStats(data.stats as CodeforcesStats)
+        setStatusMessage(`Codeforces verified for ${username}. Save your profile to persist.`)
+      }
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : 'Verification failed.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   // Determine the GitHub verification state to render.
   const savedGitHubStats = latestProfile?.github_stats
   const activeGitHubStats = pendingGitHubStats ?? savedGitHubStats
+  const activeLeetCodeStats = pendingLeetCodeStats ?? latestProfile?.leetcode_stats
+  const activeCodeforcesStats = pendingCodeforcesStats ?? latestProfile?.codeforces_stats
+
+  if (session?.user && profile?.role === 'client') {
+    return (
+      <div className="space-y-4 rounded-[24px] border border-white/10 bg-[#11131a] p-6 text-sm text-[#8A8780]">
+        <p className="font-medium text-[#F0EEE8]">Freelancers only</p>
+        <p>Freelancer profiles can only be created by freelancer accounts.</p>
+        <Link
+          to={getDashboardPath('client')}
+          className="inline-flex rounded-lg border border-white/15 px-4 py-2 text-sm text-[#F0EEE8]"
+        >
+          Go to client dashboard
+        </Link>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-5 rounded-[24px] border border-white/10 bg-[#11131a] p-6 shadow-[0_1px_3px_rgba(0,0,0,0.4),0_8px_24px_rgba(0,0,0,0.3)]">
@@ -209,6 +297,71 @@ export default function FreelancerProfileForm() {
               {isConnectingGitHub ? 'Redirecting…' : 'Connect GitHub'}
             </button>
           )}
+        </div>
+      </div>
+
+      {/* LeetCode / Codeforces verification */}
+      <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-4">
+        <p className="font-medium text-[#F0EEE8]">Competitive programming verification</p>
+        <p className="text-sm text-[#8A8780]">
+          Enter your public username — we fetch stats from LeetCode and Codeforces (no OAuth required).
+        </p>
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[200px] flex-1 space-y-2">
+              <label className="text-sm text-[#8A8780]">LeetCode username</label>
+              <input
+                className="w-full rounded-md border border-white/10 bg-white/5 px-3 py-2 text-[#F0EEE8] outline-none focus:border-white/25"
+                value={leetcodeUsername}
+                onChange={(event) => setLeetcodeUsername(event.target.value)}
+                placeholder="leetcode-username"
+              />
+            </div>
+            <button
+              className="rounded-lg border border-white/15 px-4 py-2 text-sm text-[#F0EEE8] transition hover:border-white/25 disabled:opacity-60"
+              onClick={() => verifyCodingProfile('leetcode')}
+              disabled={isVerifyingLeetCode}
+            >
+              {isVerifyingLeetCode ? 'Verifying…' : 'Verify LeetCode'}
+            </button>
+          </div>
+          {activeLeetCodeStats?.hasActivity ? (
+            <p className="text-sm text-emerald-400">
+              ✓ {activeLeetCodeStats.totalSolved} problems solved
+              {pendingLeetCodeStats && !latestProfile?.leetcode_stats?.hasActivity
+                ? ' — save profile to persist'
+                : ''}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[200px] flex-1 space-y-2">
+              <label className="text-sm text-[#8A8780]">Codeforces handle</label>
+              <input
+                className="w-full rounded-md border border-white/10 bg-white/5 px-3 py-2 text-[#F0EEE8] outline-none focus:border-white/25"
+                value={codeforcesUsername}
+                onChange={(event) => setCodeforcesUsername(event.target.value)}
+                placeholder="codeforces-handle"
+              />
+            </div>
+            <button
+              className="rounded-lg border border-white/15 px-4 py-2 text-sm text-[#F0EEE8] transition hover:border-white/25 disabled:opacity-60"
+              onClick={() => verifyCodingProfile('codeforces')}
+              disabled={isVerifyingCodeforces}
+            >
+              {isVerifyingCodeforces ? 'Verifying…' : 'Verify Codeforces'}
+            </button>
+          </div>
+          {activeCodeforcesStats?.hasActivity ? (
+            <p className="text-sm text-emerald-400">
+              ✓ Rating {activeCodeforcesStats.rating ?? activeCodeforcesStats.maxRating ?? '—'}
+              {activeCodeforcesStats.rank ? ` · ${activeCodeforcesStats.rank}` : ''}
+              {pendingCodeforcesStats && !latestProfile?.codeforces_stats?.hasActivity
+                ? ' — save profile to persist'
+                : ''}
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -305,6 +458,21 @@ export default function FreelancerProfileForm() {
             ) : (
               <div className="rounded-lg border border-white/10 bg-white/5 p-3 text-sm text-[#8A8780]">
                 GitHub not connected. Connect above and re-save to add verified activity data and boost match rankings.
+              </div>
+            )}
+
+            {(latestProfile.leetcode_stats?.hasActivity || latestProfile.codeforces_stats?.hasActivity) && (
+              <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm text-emerald-200 space-y-2">
+                {latestProfile.leetcode_stats?.hasActivity && (
+                  <p>
+                    ✓ LeetCode — {latestProfile.leetcode_stats.username}: {latestProfile.leetcode_stats.totalSolved} solved
+                  </p>
+                )}
+                {latestProfile.codeforces_stats?.hasActivity && (
+                  <p>
+                    ✓ Codeforces — {latestProfile.codeforces_stats.username}: rating {latestProfile.codeforces_stats.rating ?? latestProfile.codeforces_stats.maxRating ?? '—'}
+                  </p>
+                )}
               </div>
             )}
 

@@ -9,16 +9,20 @@ import FreelancerProfilePage from './pages/FreelancerProfilePage'
 import CreateContractPage from './pages/CreateContractPage'
 import ContractPage from './pages/ContractPage'
 import PayoutDetailsPage from './pages/PayoutDetailsPage'
+import AuthCallbackPage from './pages/AuthCallbackPage'
 import ProtectedRoute from './components/ProtectedRoute'
+import PostLoginRedirect from './components/PostLoginRedirect'
 
 function App() {
   return (
     <AuthProvider>
+      <PostLoginRedirect />
       <Navigation />
       <AuthDialog />
       <Routes>
         {/* Public */}
         <Route path="/" element={<LandingPage />} />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route path="/profile/:id" element={<FreelancerProfilePage />} />
 
         {/* Client-only */}

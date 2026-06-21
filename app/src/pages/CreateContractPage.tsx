@@ -4,7 +4,7 @@ import DashboardShell from '@/components/DashboardShell'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth-context'
 import { formatCurrency } from '@/lib/forms'
-import { mockGenerateProjectPlan, type SuggestedMilestone } from '@/lib/aiProjectManager'
+import { generateProjectPlan, type SuggestedMilestone } from '@/lib/aiProjectManager'
 
 interface Brief {
   id: string
@@ -50,6 +50,7 @@ export default function CreateContractPage() {
   ])
 
   const [aiGenerating, setAiGenerating] = useState(false)
+  const [aiError, setAiError] = useState('')
   const [aiPlan, setAiPlan] = useState<SuggestedMilestone[] | null>(null)
   const [aiPlanSummary, setAiPlanSummary] = useState('')
 
@@ -96,18 +97,25 @@ export default function CreateContractPage() {
   const handleGeneratePlan = async () => {
     if (!brief) return
     setAiGenerating(true)
+    setAiError('')
     setAiPlan(null)
+    setAiPlanSummary('')
 
-    const plan = await mockGenerateProjectPlan(
-      brief.title,
-      brief.description,
-      brief.required_skills,
-      brief.budget_max,
-    )
+    try {
+      const plan = await generateProjectPlan(
+        brief.title,
+        brief.description,
+        brief.required_skills,
+        brief.budget_max,
+      )
 
-    setAiPlan(plan.milestones)
-    setAiPlanSummary(plan.planSummary)
-    setAiGenerating(false)
+      setAiPlan(plan.milestones)
+      setAiPlanSummary(plan.planSummary)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Failed to generate project plan.')
+    } finally {
+      setAiGenerating(false)
+    }
   }
 
   const handleApplyPlan = () => {
@@ -256,7 +264,7 @@ export default function CreateContractPage() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.15em] text-[#E8A045] mb-1">
-                AI project planner <span className="text-[#55534F]">(mocked)</span>
+                AI project planner
               </p>
               <p className="text-sm text-[#8A8780]">
                 Generate a suggested milestone breakdown from your brief. Review and edit before applying.
@@ -267,9 +275,21 @@ export default function CreateContractPage() {
               disabled={aiGenerating}
               className="flex-shrink-0 rounded-lg border border-white/10 px-4 py-2 text-sm text-[#F0EEE8] transition hover:border-white/20 hover:bg-white/5 disabled:opacity-50"
             >
-              {aiGenerating ? 'Generating…' : '✦ Generate plan'}
+              {aiGenerating ? 'Generating plan…' : '✦ Generate plan'}
             </button>
           </div>
+
+          {aiGenerating && (
+            <p className="mt-4 text-sm text-[#8A8780]">
+              Analyzing your brief and drafting milestones — this usually takes 10–30 seconds.
+            </p>
+          )}
+
+          {aiError && (
+            <div className="mt-4 rounded-lg border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+              {aiError}
+            </div>
+          )}
 
           {aiPlan && (
             <div className="mt-4 space-y-3">

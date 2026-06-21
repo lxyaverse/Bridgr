@@ -1,0 +1,27 @@
+# Local Supabase stack for development and CI edge-function tests.
+# Run: supabase start && supabase db reset
+
+project_id = "bridgr-local"
+
+[api]
+enabled = true
+port = 54321
+
+[db]
+port = 54322
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/auth/callback"]
+
+[functions.match-brief]
+enabled = true
+
+[functions.generate-project-plan]
+enabled = true

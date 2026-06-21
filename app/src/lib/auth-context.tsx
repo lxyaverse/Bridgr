@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import type { UserRole } from '@/lib/forms'
+import { getAuthCallbackUrl } from '@/lib/auth-routes'
 import { fetchGitHubStats } from '@/lib/github'
 import type { GitHubStats } from '@/lib/github'
 
@@ -132,7 +133,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     supabase.auth.getSession().then(async ({ data }) => {
       if (!mounted) return
       setSession(data.session)
-      setLoading(false)
       if (data.session) {
         const { data: profileData } = await supabase
           .from('profiles')
@@ -143,14 +143,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // If we returned from a GitHub connect redirect, sync the stats now.
         await syncGitHubVerification(data.session)
+      } else {
+        setProfile(null)
       }
+      if (mounted) setLoading(false)
     })
 
-    const { data } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+    const { data } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
       setSession(nextSession)
       if (!nextSession) {
         setProfile(null)
         return
+      }
+
+      if (event === 'SIGNED_IN') {
+        setPendingConfirmationEmail(null)
       }
 
       // Sync GitHub stats on any new session that carries a provider_token,
@@ -186,7 +193,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setDialogOpen(true)
   }
 
-  const closeDialog = () => setDialogOpen(false)
+  const closeDialog = () => {
+    setDialogOpen(false)
+    setPendingConfirmationEmail(null)
+  }
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -235,6 +245,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email,
       password,
       options: {
+        emailRedirectTo: getAuthCallbackUrl(),
         data: {
           full_name: fullName,
           role,
@@ -255,7 +266,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } else if (data.user && !data.session) {
       // Email confirmation is ON — session is null until the user clicks the link.
       // Surface a "check your email" state instead of closing the dialog.
-      // The profile row will be created by the handle_new_user DB trigger on confirmation.
+      // The profiles row is created immediately by handle_new_user on auth.users INSERT.
       setPendingConfirmationEmail(email)
     } else {
       // Unexpected state — close and let the user retry.
@@ -272,7 +283,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const resendConfirmation = async (email: string) => {
-    const { error } = await supabase.auth.resend({ type: 'signup', email })
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: getAuthCallbackUrl() },
+    })
     if (error) throw error
   }
 

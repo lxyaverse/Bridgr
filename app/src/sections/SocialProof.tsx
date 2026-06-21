@@ -31,98 +31,71 @@ export default function SocialProof() {
     Stripe: { fontWeight: 600, letterSpacing: '-0.01em' },
   };
 
-  const content = (
-    <>
-      <span
-        className="reveal font-body"
-        style={{
-          fontSize: '13px',
-          color: '#55534F',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {socialProofConfig.label}
-      </span>
-      {socialProofConfig.companies.map((company, i) => (
-        <span
-          key={i}
-          className="reveal"
-          style={{
-            transitionDelay: `${100 + i * 60}ms`,
-          }}
-        >
-          <span
-            className="font-display"
-            style={{
-              fontSize: 'clamp(16px, 2vw, 22px)',
-              color: '#8A8780',
-              ...companyStyles[company],
-            }}
-          >
-            {company}
-          </span>
-        </span>
-      ))}
-    </>
-  );
-
   return (
     <section
       ref={sectionRef}
       style={{
+        position: 'relative',
         width: '100%',
-        background: '#13141A',
-        borderTop: '1px solid rgba(255,255,255,0.07)',
-        borderBottom: '1px solid rgba(255,255,255,0.07)',
-        padding: '28px 0',
+        maxWidth: '100%',
+        padding: 'clamp(32px, 6vw, 56px) 6vw',
         overflow: 'hidden',
       }}
     >
-      {/* Desktop */}
       <div
-        className="social-desktop"
         style={{
+          maxWidth: '1200px',
+          margin: '0 auto',
           display: 'flex',
+          flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 'clamp(24px, 4vw, 56px)',
-          padding: '0 6vw',
-          flexWrap: 'wrap',
+          gap: 'clamp(16px, 3vw, 24px)',
         }}
       >
-        {content}
-      </div>
+        <span
+          className="reveal font-body"
+          style={{
+            fontSize: '13px',
+            color: '#55534F',
+            textAlign: 'center',
+          }}
+        >
+          {socialProofConfig.label}
+        </span>
 
-      {/* Mobile marquee */}
-      <div
-        className="social-mobile"
-        style={{
-          display: 'none',
-          overflow: 'hidden',
-          width: '100%',
-        }}
-      >
         <div
-          className="marquee-track"
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '40px',
-            width: 'max-content',
-            padding: '0 20px',
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            gap: 'clamp(20px, 4vw, 56px)',
+            width: '100%',
           }}
         >
-          {content}
-          {content}
+          {socialProofConfig.companies.map((company, i) => (
+            <span
+              key={i}
+              className="reveal"
+              style={{
+                transitionDelay: `${100 + i * 60}ms`,
+              }}
+            >
+              <span
+                className="font-display"
+                style={{
+                  fontSize: 'clamp(16px, 2vw, 22px)',
+                  color: '#8A8780',
+                  ...companyStyles[company],
+                }}
+              >
+                {company}
+              </span>
+            </span>
+          ))}
         </div>
       </div>
-
-      <style>{`
-        @media (max-width: 480px) {
-          .social-desktop { display: none !important; }
-          .social-mobile { display: block !important; }
-        }
-      `}</style>
     </section>
   );
 }

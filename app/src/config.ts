@@ -120,7 +120,7 @@ export interface SocialProofConfig {
 export const siteConfig: SiteConfig = {
   language: "en",
   siteTitle: "Bridgr — Serious Talent. No Noise.",
-  siteDescription: "Post a structured brief. Get 10 matched proposals. Hire with escrow-backed confidence.",
+  siteDescription: "Post a structured brief. Save real briefs and freelancer profiles in Supabase.",
 }
 
 export const navigationConfig: NavigationConfig = {
@@ -137,14 +137,14 @@ export const heroConfig: HeroConfig = {
   eyebrow: "◆ Vetted Talent Network",
   titleLine1: "Serious talent.",
   titleLine2: "No noise.",
-  description: "Post a structured brief. Get 10 matched proposals. Hire with escrow-backed confidence.",
+  description: "Post a structured brief. Save real project and freelancer records in Supabase.",
   ctaPrimary: "Post a Project →",
   ctaSecondary: "Apply as Freelancer ↗",
   stats: [
-    { label: "94% match rate" },
-    { label: "Max 10 proposals" },
-    { label: "Escrow protected" },
-    { label: "Zero spam" },
+    { label: "Supabase auth" },
+    { label: "Real profiles" },
+    { label: "Real briefs" },
+    { label: "RLS enabled" },
   ],
 }
 
@@ -160,7 +160,7 @@ export const howItWorksConfig: HowItWorksConfig = {
     {
       number: "01",
       title: "Post a structured brief",
-      description: "No blank text boxes. 12-field intake captures scope, stack, timeline, and budget. AI scores completeness before it goes live.",
+      description: "No blank text boxes. The form captures scope, stack, timeline, and budget before it is written to Supabase.",
       glyph: "⊕",
     },
     {
@@ -184,7 +184,7 @@ export const forClientsConfig: ForClientsConfig = {
   description: "Every proposal is pre-screened for skill match, availability, and budget fit. No copy-paste cover letters. No irrelevant pitches.",
   bullets: [
     { text: "Structured briefs eliminate back-and-forth" },
-    { text: "AI scores proposals for relevance and completeness" },
+    { text: "Briefs and profiles are stored in Supabase for the next matching pass" },
     { text: "Compare portfolios side-by-side in one view" },
     { text: "Escrow holds funds until you approve deliverables" },
   ],
@@ -197,7 +197,7 @@ export const forFreelancersConfig: ForFreelancersConfig = {
   bullets: [
     { text: "Token cost filters out low-effort spam" },
     { text: "Proposal cap guarantees visibility" },
-    { text: "Match scores show fit before you apply" },
+    { text: "Your profile data is now stored in Supabase" },
     { text: "Escrow protection on every contract" },
   ],
 }

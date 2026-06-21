@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { forFreelancersConfig } from '../config';
+import FreelancerProfileForm from '@/components/forms/FreelancerProfileForm';
 
 export default function ForFreelancers() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -45,101 +46,9 @@ export default function ForFreelancers() {
           alignItems: 'center',
         }}
       >
-        {/* Left: UI mockups */}
+        {/* Left: Live form */}
         <div className="reveal" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Token wallet card */}
-          <div
-            className="card-hover"
-            style={{
-              background: 'rgba(232,160,69,0.08)',
-              border: '1px solid rgba(232,160,69,0.18)',
-              borderRadius: '16px',
-              padding: '28px',
-              transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ color: '#E8A045', fontSize: '18px' }}>◆</span>
-                <span className="font-display" style={{ fontSize: '16px', fontWeight: 600, color: '#F0EEE8' }}>
-                  12 tokens
-                </span>
-              </div>
-              <span className="font-mono" style={{ fontSize: '11px', color: '#E8A045', background: 'rgba(232,160,69,0.12)', padding: '4px 10px', borderRadius: '6px' }}>
-                Wallet
-              </span>
-            </div>
-            <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.05)', borderRadius: '3px', marginBottom: '10px', overflow: 'hidden' }}>
-              <div style={{ width: '60%', height: '100%', background: '#E8A045', borderRadius: '3px' }} />
-            </div>
-            <p className="font-mono" style={{ fontSize: '11px', color: '#55534F' }}>
-              1 token per proposal
-            </p>
-          </div>
-
-          {/* Match card */}
-          <div
-            className="card-hover"
-            style={{
-              background: '#13141A',
-              border: '1px solid rgba(255,255,255,0.07)',
-              borderRadius: '16px',
-              padding: '28px',
-              transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h4 className="font-display" style={{ fontSize: '16px', fontWeight: 600, color: '#F0EEE8' }}>
-                SaaS Analytics Dashboard
-              </h4>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <span style={{ color: '#E8A045', fontSize: '14px' }}>◎</span>
-                <span className="font-mono" style={{ fontSize: '13px', color: '#E8A045', fontWeight: 500 }}>
-                  94% match
-                </span>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '6px', marginBottom: '20px', flexWrap: 'wrap' }}>
-              {['React', 'D3.js', 'Node'].map((tag) => (
-                <span
-                  key={tag}
-                  className="font-mono"
-                  style={{
-                    fontSize: '10px',
-                    color: '#8A8780',
-                    background: 'rgba(255,255,255,0.05)',
-                    padding: '3px 8px',
-                    borderRadius: '4px',
-                  }}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-            <button
-              className="font-body"
-              style={{
-                width: '100%',
-                background: 'rgba(232,160,69,0.12)',
-                border: '1px solid rgba(232,160,69,0.25)',
-                borderRadius: '8px',
-                padding: '10px',
-                color: '#E8A045',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(232,160,69,0.2)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(232,160,69,0.12)';
-              }}
-            >
-              Unlock & Apply →
-            </button>
-          </div>
+          <FreelancerProfileForm />
         </div>
 
         {/* Right: Copy */}

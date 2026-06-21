@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { finalCTAConfig } from '../config';
+import { useAuth } from '@/lib/auth-context';
 
 export default function FinalCTA() {
   const sectionRef = useRef<HTMLElement>(null);
+  const { openSignup } = useAuth();
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -117,6 +119,7 @@ export default function FinalCTA() {
               e.currentTarget.style.filter = 'brightness(1)';
               e.currentTarget.style.transform = 'translateX(0)';
             }}
+            onClick={() => openSignup('client')}
           >
             {finalCTAConfig.ctaPrimary}
           </button>
@@ -141,6 +144,7 @@ export default function FinalCTA() {
               e.currentTarget.style.background = 'transparent';
               e.currentTarget.style.borderColor = 'rgba(255,255,255,0.12)';
             }}
+            onClick={() => openSignup('freelancer')}
           >
             {finalCTAConfig.ctaSecondary}
           </button>

@@ -112,13 +112,13 @@ export default function PayoutDetailsPage() {
         : {
             freelancer_id: freelancerProfileId,
             user_id: session.user.id,
-            upi_id: null,
+            upi_id: "",
             bank_account_number: bankNumber.trim(),
             bank_ifsc: bankIfsc.trim().toUpperCase(),
             bank_account_name: bankName.trim(),
           }
 
-    const { error } = await supabase
+    const { error } = await (supabase as any)
       .from('freelancer_payout_details')
       .upsert(payload, { onConflict: 'freelancer_id' })
 

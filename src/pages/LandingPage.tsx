@@ -5,7 +5,6 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useAuth } from '@/lib/auth-context'
 import FluidBackground from '@/components/FluidBackground'
 import Hero from '@/sections/Hero'
-import SocialProof from '@/sections/SocialProof'
 import HowItWorks from '@/sections/HowItWorks'
 import ForClients from '@/sections/ForClients'
 import ForFreelancers from '@/sections/ForFreelancers'
@@ -60,7 +59,6 @@ export default function LandingPage() {
     <div style={{ position: 'relative' }}>
       <FluidBackground isActive={fluidActive} />
       <div id="hero" style={{ position: 'relative', zIndex: 1 }}><Hero /></div>
-      <div style={{ position: 'relative', zIndex: 2 }}><SocialProof /></div>
       <div id="how-it-works" style={{ position: 'relative', zIndex: 2 }}><HowItWorks /></div>
       <div id="for-clients" style={{ position: 'relative', zIndex: 2 }}><ForClients /></div>
       <div id="for-freelancers" style={{ position: 'relative', zIndex: 2 }}><ForFreelancers /></div>

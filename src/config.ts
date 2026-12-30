@@ -110,11 +110,6 @@ export interface FooterConfig {
   brandName: string
 }
 
-export interface SocialProofConfig {
-  label: string
-  companies: string[]
-}
-
 // === CONFIG DATA ===
 
 export const siteConfig: SiteConfig = {
@@ -146,11 +141,6 @@ export const heroConfig: HeroConfig = {
     { label: "Real briefs" },
     { label: "RLS enabled" },
   ],
-}
-
-export const socialProofConfig: SocialProofConfig = {
-  label: "Trusted by teams at",
-  companies: ["Notion", "Linear", "Vercel", "Loom", "Stripe"],
 }
 
 export const howItWorksConfig: HowItWorksConfig = {
@@ -269,7 +259,7 @@ export const pricingConfig: PricingConfig = {
 
 export const finalCTAConfig: FinalCTAConfig = {
   title: "Build something worth building.",
-  subtitle: "Join 4,200 vetted freelancers and 900 companies already on Bridgr.",
+  subtitle: "Post a brief, or build a profile that shows your work.",
   ctaPrimary: "Post a Project",
   ctaSecondary: "Join as Freelancer",
 }
